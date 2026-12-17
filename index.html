@@ -287,53 +287,103 @@ const $=s=>document.querySelector(s),disc=$('#disc'),popup=$('dialog'),step=360/
 
 const a=Math.PI/ideas.length,x=272*Math.sin(a),y=300-272*Math.cos(a);
 disc.innerHTML=ideas.map((_,i)=>`<g transform="rotate(${i*step} 300 300)"><path fill="${i%2?'#191619':'#f17d4b'}" stroke="#0f0f12" stroke-width="2" d="M300 300L${300-x} ${y}A272 272 0 0 1 ${300+x} ${y}Z"/><path d="M300 10V20" stroke="#f17d4b" stroke-width="2"/><text x="300" y="85" fill="${i%2?'#fff3e4':'#0f0f12'}" text-anchor="middle" font-family="Golos Text" font-weight="600" font-size="29">${i+1}</text></g>`).join('');
-let angle=0,pool=[],busy=false,on=true,ctx,last;
-$('#sound').onclick=e=>{on=!on;e.currentTarget.setAttribute('aria-pressed',on);$('#waves').setAttribute('d',on?'M16 8Q20 12 16 16M19 5Q26 12 19 19':'M16 9L22 15M22 9L16 15')};
-const sounds=new Map();
-function knock(settle=false,level=1){
- if(!ctx||!on||ctx.state!=='running')return;
- const key=settle?4:Math.floor(Math.random()*4);
- if(!sounds.has(key)){
-  const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.ceil(rate*(settle?.16:.06)),rate);
-  const samples=b.getChannelData(0);
-  let low=0,body=0;
-  for(let j=0;j<samples.length;j++){
-   const t=j/rate;
-   low+=.24*(Math.random()*2-1-low);
-   body+=.055*(low-body);
-   const hit=(low-body)*Math.exp(-t*410);
-   const mode=(hz,decay)=>Math.sin(2*Math.PI*hz*t)*Math.exp(-t*decay);
-   const wood=settle?mode(164,42)+.47*mode(337,70)+.25*mode(691,125):
-     mode(443+key*13,142)+.57*mode(968+key*19,217)+.32*mode(1563,340);
-   samples[j]=(1-Math.exp(-t*6800))*(wood+hit*2.3)*(settle?.105:.057);
-  }
-  sounds.set(key,b);
- }
- const source=ctx.createBufferSource(),gain=ctx.createGain();
- source.buffer=sounds.get(key);gain.gain.value=level;
- source.connect(gain).connect(ctx.destination);source.start();
+let angle=0,pool=[],busy=false,on=true,last;
+const player=new Audio(),rate=24000;
+player.preload='auto';
+player.setAttribute('playsinline','');
+let soundURL,spinStart=0,spinTime=0,spinDistance=0,playID=0,backup;
+function setSound(enabled){
+ on=enabled;
+ $('#sound').setAttribute('aria-pressed',String(on));
+ $('#waves').setAttribute('d',on?'M16 8Q20 12 16 16M19 5Q26 12 19 19':'M16 9L22 15M22 9L16 15');
 }
+function stopSound(){
+ playID++;
+ player.pause();
+ if(backup){try{backup.stop()}catch{}backup=null}
+}
+function makeTrack(duration,delta){
+ const count=Math.ceil(rate*(duration/1000+.18));
+ const bytes=new ArrayBuffer(44+count*2),view=new DataView(bytes);
+ const label=(offset,s)=>[...s].forEach((v,i)=>view.setUint8(offset+i,v.charCodeAt(0)));
+ label(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);label(8,'WAVEfmt ');
+ [16,1,1,rate,rate*2,2,16].forEach((v,i)=>{
+  const offset=[16,20,22,24,28,32,34][i];
+  if([0,3,4].includes(i))view.setUint32(offset,v,true);
+  else view.setUint16(offset,v,true);
+ });
+ label(36,'data');view.setUint32(40,count*2,true);
+ const samples=new Int16Array(bytes,44);
+ function hit(ms,settle,volume){
+  const first=Math.round(ms*rate/1000),pitch=1+Math.random()*.06;
+  let low=0;
+  for(let j=0;j<rate*(settle?.17:.05);j++){
+   const t=j/rate;
+   low+=.35*(Math.random()*2-1-low);
+   const mode=(hz,d)=>Math.sin(2*Math.PI*hz*pitch*t)*Math.exp(-t*d);
+   const wood=settle?mode(232,36)+.7*mode(483,63)+.28*mode(895,120):
+    mode(490,115)+.6*mode(1030,185)+.3*mode(1570,285);
+   const y=(1-Math.exp(-t*6800))*(wood+low*1.6*Math.exp(-t*400));
+   samples[first+j]=Math.round(23000*volume*Math.tanh(y*.82));
+  }
+ }
+ if(duration>200){
+  let prev=-100;
+  for(let k=.5;k<Math.round(delta/step);k++){
+   const ms=duration*(1-Math.pow(Math.max(0,1-k*step/delta),.25));
+   if(ms-prev>=53){hit(ms,false,.45+.25*ms/duration);prev=ms}
+  }
+ }
+ hit(duration,true,.88);
+ return bytes;
+}
+let context;
+function startSound(duration,delta,offset=0){
+ stopSound();
+ const id=playID,bytes=makeTrack(duration,delta);
+ function fallback(){
+  if(id!==playID||!on)return;
+  try{
+   context??=new (window.AudioContext||window.webkitAudioContext)();
+   const buffer=context.createBuffer(1,(bytes.byteLength-44)/2,rate);
+   const data=buffer.getChannelData(0),pcm=new Int16Array(bytes,44);
+   for(let i=0;i<pcm.length;i++)data[i]=pcm[i]/32768;
+   backup=context.createBufferSource();backup.buffer=buffer;backup.connect(context.destination);
+   context.resume().catch(()=>{if(id===playID)setSound(false)});
+   backup.start(0,offset/1000);
+  }catch{setSound(false)}
+ }
+ try{
+  if(soundURL)URL.revokeObjectURL(soundURL);
+  soundURL=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+  player.src=soundURL;
+  if(offset)player.currentTime=offset/1000;
+  player.play()?.catch(fallback);
+ }catch{fallback()}
+}
+$('#sound').onclick=()=>{
+ setSound(!on);
+ if(!on){stopSound();return}
+ const elapsed=performance.now()-spinStart;
+ if(busy&&elapsed<spinTime)startSound(spinTime,spinDistance,elapsed);
+ else startSound(0,0);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSound()});
 $('.close').onclick=()=>popup.close();
 function show(label,title,body){$('#number').textContent=label;$('#title').textContent=title;$('section').innerHTML=body;popup.showModal();popup.scrollTop=0;$('.again').onclick=()=>{popup.close();play()}}
 $('#help').onclick=()=>show('Я есть Грин','Как играть?','<p>Нажмите на колесо или кнопку. Стрелка укажет на одну из 28 идей для бизнеса.</p><p>Прочитайте, как её реализовать, обсудите с нами в Telegram или крутите снова. Пока страница открыта, идеи не повторяются до конца круга.</p><div class="actions"><button class="again">Крутить колесо</button></div>');
 function play(){
 if(busy)return;busy=true;$('#help').disabled=true;$('#spin span').textContent='Крутим…';
-try{if(on){ctx??=new AudioContext();ctx.resume()}}catch{}
 if(!pool.length)pool=ideas.map((_,i)=>i);
 let pos;do{pos=Math.floor(Math.random()*pool.length)}while(pool.length>1&&pool[pos]===last);
 const i=last=pool.splice(pos,1)[0],start=performance.now(),delta=1800+(720-angle%360-i*step)%360,duration=matchMedia('(prefers-reduced-motion: reduce)').matches?120:4100;
-let tick=Math.round(angle/step),lastClick=-Infinity;
+spinStart=start;spinTime=duration;spinDistance=delta;
+if(on)startSound(duration,delta);
 function frame(now){
 const p=Math.min(1,Math.max(0,(now-start)/duration)),r=angle+delta*(1-(1-p)**4);
 disc.style.transform='rotate('+r+'deg)';
-if(tick!==Math.round(r/step)){
- tick=Math.round(r/step);
- if(duration>200&&now-lastClick>=52){
-  knock(false,.52+.48*p);lastClick=now;
- }
-}
 if(p<1)return requestAnimationFrame(frame);
-angle=r;knock(true);
+angle=r;
 setTimeout(()=>{
 busy=false;$('#help').disabled=false;$('#spin span').textContent='Крутить колесо';
 const [name,what,get]=ideas[i],msg='Здравствуйте! Мне выпала идея №'+(i+1)+' «'+name+'». Хочу обсудить её для своего бизнеса.';
