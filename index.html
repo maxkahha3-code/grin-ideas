@@ -250,7 +250,9 @@ h1{font-size:min(4.2vw,70px);letter-spacing:-.045em;line-height:1.04;margin:.94e
 footer{display:flex;color:#b29c88;font-size:12px;letter-spacing:.08em}footer a{color:var(--peach);text-transform:none}
 dialog{background:var(--ink);color:var(--paper);padding:35px;width:min(530px,93vw);max-height:92svh;border-color:#95664b}
 dialog::backdrop{background:#070708bb;backdrop-filter:blur(6px)}
-.close{position:absolute;right:15px;top:15px;font-size:24px}
+.close{position:absolute;right:15px;top:15px;font-size:24px;-webkit-appearance:none;appearance:none;-webkit-tap-highlight-color:transparent}
+.close:focus{outline:none;box-shadow:none}
+.close:focus-visible{border-color:var(--accent);color:var(--paper)}
 .tag,section b{color:var(--peach);font-size:13px}
 h2{font:400 44px/1 'Cormorant Garamond',serif;margin:22px 0 26px}
 section p{margin:7px 0 20px}
