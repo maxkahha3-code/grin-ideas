@@ -389,7 +389,7 @@ angle=r;
 setTimeout(()=>{
 busy=false;$('#help').disabled=false;$('#spin span').textContent='Крутить колесо';
 const [name,what,get]=ideas[i],msg='Здравствуйте! Мне выпала идея №'+(i+1)+' «'+name+'». Хочу обсудить её для своего бизнеса.';
-show('Идея №'+(i+1)+' из 28',name,`<b>Что сделать</b><p>${what}</p><b>Что получите</b><p>${get}</p><p class="pitch">Примерим эту идею к вашему бизнесу и возьмём реализацию на себя. Или придумаем новый ход под вашу задачу и бюджет.</p><div class="actions"><a class="go" target="_blank" rel="noopener" href="https://t.me/pro_grin?text=${encodeURIComponent(msg)}">Обсудить в Telegram ↗</a><button class="again">Ещё идея</button></div>`)
+show('Идея №'+(i+1)+' из 28',name,`<b>Что сделать</b><p>${what}</p><b>Что получите</b><p>${get}</p><p class="pitch">Примерим эту идею к вашему бизнесу и возьмём реализацию на себя. Или придумаем новый ход под вашу задачу и бюджет.</p><div class="actions"><a class="go" href="https://t.me/pro_grin?text=${encodeURIComponent(msg)}">Обсудить в Telegram ↗</a><button class="again">Ещё идея</button></div>`)
 },340)}
 requestAnimationFrame(frame)}
 $('#wheel').onclick=$('#spin').onclick=play;
